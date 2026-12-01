@@ -1344,9 +1344,21 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
       <div id="contact" class="contact-card reveal">
         <p class="section-eyebrow">Start a Project</p>
         <h2>快速寫需求單</h2>
-        <p>填完四格一鍵複製貼到 LINE（沒想法也可留空直接聊），一個工作天內回覆能不能做與大概報價。</p>
+        <p>填完直接送出，一個工作天內回覆能不能做與大概報價；習慣用 LINE 的話，也可以一鍵複製貼過去。</p>
 
         <form id="specForm" class="builder-grid" onsubmit="return false;">
+          <div class="field">
+            <label for="fName">怎麼稱呼您</label>
+            <input id="fName" type="text" autocomplete="name" placeholder="例：王先生、小陳">
+          </div>
+          <div class="field">
+            <label for="fContact">聯絡方式（必填）</label>
+            <input id="fContact" type="text" autocomplete="email" placeholder="LINE ID、Email 或手機">
+          </div>
+          <div class="field field-full" style="position:absolute;left:-9999px;" aria-hidden="true">
+            <label for="fHoney">請勿填寫</label>
+            <input id="fHoney" type="text" tabindex="-1" autocomplete="off">
+          </div>
           <div class="field field-full">
             <label for="fService">服務類型</label>
             <select id="fService">
@@ -1374,10 +1386,15 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
             <label for="fAccept">驗收（怎麼算做對）</label>
             <input id="fAccept" type="text" placeholder="例：總額對得回原始檔">
           </div>
+          <div class="field field-full">
+            <label for="fBudget">預算／希望完成時間（選填）</label>
+            <input id="fBudget" type="text" placeholder="例：一萬內、月底前">
+          </div>
         </form>
 
         <div class="builder-actions">
-          <button type="button" class="btn btn-primary" id="copySpecBtn">一鍵複製需求單</button>
+          <button type="button" class="btn btn-primary" id="sendSpecBtn">直接送出需求單</button>
+          <button type="button" class="btn btn-outline" id="copySpecBtn">一鍵複製需求單</button>
           <a href="https://lin.ee/RW7y4bC" target="_blank" rel="noopener noreferrer" class="btn btn-outline" id="copyAndLineBtn">複製並開 LINE</a>
         </div>
 
@@ -1590,6 +1607,57 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   document.getElementById('copyAndLineBtn').addEventListener('click', async () => {
     await copyText(buildSpecText());
     showToast('已複製需求單，正在開啟 LINE...');
+  });
+
+  // 5b. Send spec form to the studio inbox
+  const FORM_ENDPOINT = 'https://formsubmit.co/ajax/' + ['wl02147647', 'gmail.com'].join('@');
+  const sendBtn = document.getElementById('sendSpecBtn');
+  sendBtn.addEventListener('click', async () => {
+    const val = id => document.getElementById(id).value.trim();
+    const contact = val('fContact');
+    if (!contact) {
+      showToast('請先填聯絡方式，才能回覆您');
+      document.getElementById('fContact').focus();
+      return;
+    }
+    if (val('fHoney')) return;
+    sendBtn.disabled = true;
+    const oldLabel = sendBtn.textContent;
+    sendBtn.textContent = '送出中…';
+    const payload = {
+      _subject: '【黑豆工作室】新詢價需求單｜' + fService.value,
+      _template: 'table',
+      _captcha: 'false',
+      '稱呼': val('fName') || '（未填）',
+      '聯絡方式': contact,
+      '服務類型': fService.value,
+      '輸入': val('fInput') || '（待補充）',
+      '處理': val('fProcess') || '（待補充）',
+      '輸出': val('fOutput') || '（待補充）',
+      '驗收': val('fAccept') || '（待補充）',
+      '預算與時程': val('fBudget') || '（未填）',
+      '送出時間': new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })
+    };
+    try {
+      const res = await fetch(FORM_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && String(data.success) === 'true') {
+        showToast('已送出！一個工作天內回覆您');
+        document.getElementById('specForm').reset();
+      } else {
+        throw new Error(data.message || 'send failed');
+      }
+    } catch (err) {
+      await copyText(buildSpecText() + '\n聯絡方式：' + contact);
+      showToast('送出失敗，已幫您複製需求單，請改用 LINE 傳給我們');
+    } finally {
+      sendBtn.disabled = false;
+      sendBtn.textContent = oldLabel;
+    }
   });
 
   // 6. Lightbox
